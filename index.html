@@ -4,10 +4,578 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>실시간 스마트 공기질 모니터링</title>
-    <link rel="stylesheet" href="style.css" />
     <!-- 그래프 & QR 생성 CDN -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+    <style>
+        /* 기본(라이트) 테마 변수 */
+        :root {
+            --bg: #f6f8f7;
+            --surface: #ffffff;
+            --surface-sub: #f0f4f2;
+            --text: #1c2420;
+            --text-muted: #64746b;
+            --border: #e2e8e4;
+            --accent: #10b981;
+            --accent-hover: #059669;
+            --radius: 16px;
+            --shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
+        }
+
+        /* 다크 모드 */
+        [data-theme="dark"] {
+            --bg: #111614;
+            --surface: #1a211e;
+            --surface-sub: #232c28;
+            --text: #edf2ef;
+            --text-muted: #95a59d;
+            --border: #2c3833;
+            --accent: #34d399;
+            --accent-hover: #10b981;
+            --shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+        }
+
+        /* 크리스마스 모드 */
+        [data-theme="christmas"] {
+            --bg: #12261e;
+            --surface: #193429;
+            --surface-sub: #224436;
+            --text: #fdf8f0;
+            --text-muted: #b7d1c3;
+            --border: #2d5a47;
+            --accent: #e11d48;
+            --accent-hover: #be123c;
+            --shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Segoe UI", sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            line-height: 1.5;
+            transition: background-color 0.25s, color 0.25s;
+        }
+
+        .app-container {
+            max-width: 880px;
+            margin: 0 auto;
+            padding: 20px 16px 48px;
+        }
+
+        /* 헤더 */
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .brand-dot {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background-color: var(--accent);
+        }
+
+        .brand h1 {
+            font-size: 1.35rem;
+            font-weight: 700;
+        }
+
+        .device-badge {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        .header-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        /* 버튼 공통 */
+        button {
+            cursor: pointer;
+            font-family: inherit;
+            border: none;
+            border-radius: 10px;
+            transition: all 0.2s;
+        }
+
+        .btn-outline {
+            background: var(--surface);
+            color: var(--text);
+            border: 1px solid var(--border);
+            padding: 8px 14px;
+            font-size: 0.88rem;
+            font-weight: 500;
+        }
+
+            .btn-outline:hover {
+                border-color: var(--accent);
+                color: var(--accent);
+            }
+
+        .btn-primary {
+            background: var(--accent);
+            color: #ffffff;
+            padding: 9px 16px;
+            font-size: 0.88rem;
+            font-weight: 600;
+        }
+
+            .btn-primary:hover {
+                background: var(--accent-hover);
+            }
+
+        .full-width {
+            width: 100%;
+        }
+
+        /* 탭 네비게이션 */
+        .nav-tabs {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            background: var(--surface-sub);
+            padding: 6px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+        }
+
+        .tab-btn {
+            padding: 10px;
+            background: transparent;
+            color: var(--text-muted);
+            font-weight: 600;
+            font-size: 0.92rem;
+        }
+
+            .tab-btn.active {
+                background: var(--surface);
+                color: var(--text);
+                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+            }
+
+        .view {
+            display: none;
+        }
+
+            .view.active {
+                display: flex;
+                flex-direction: column;
+                gap: 16px;
+            }
+
+        /* 카드 */
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 22px;
+            box-shadow: var(--shadow);
+        }
+
+        .section-title {
+            font-size: 1.05rem;
+            margin-bottom: 14px;
+        }
+
+        /* 테스트 바 */
+        .demo-bar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.82rem;
+            color: var(--text-muted);
+        }
+
+            .demo-bar button {
+                background: var(--surface);
+                border: 1px solid var(--border);
+                color: var(--text);
+                padding: 4px 10px;
+                font-size: 0.8rem;
+            }
+
+        /* 메인 상태 카드 */
+        .status-top {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            margin-bottom: 22px;
+        }
+
+        .face-wrapper {
+            position: relative;
+            width: 78px;
+            height: 78px;
+            border-radius: 50%;
+            background: var(--surface-sub);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .status-face {
+            font-size: 2.8rem;
+            line-height: 1;
+        }
+
+        .santa-hat {
+            display: none;
+            position: absolute;
+            top: -16px;
+            right: -6px;
+            font-size: 1.8rem;
+            transform: rotate(15deg);
+        }
+
+        [data-theme="christmas"] .santa-hat {
+            display: block;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 999px;
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: #fff;
+            background: var(--accent);
+            margin-bottom: 6px;
+        }
+
+        .status-info h2 {
+            font-size: 1.2rem;
+            margin-bottom: 4px;
+        }
+
+        .muted-text {
+            font-size: 0.82rem;
+            color: var(--text-muted);
+        }
+
+        /* 지표 그리드 (가변형) */
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 12px;
+        }
+
+        .metric-box {
+            background: var(--surface-sub);
+            padding: 14px;
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .metric-label {
+            font-size: 0.78rem;
+            color: var(--text-muted);
+        }
+
+        .metric-value {
+            font-size: 1.15rem;
+            font-weight: 700;
+        }
+
+        /* 행동 가이드 */
+        .guide-list {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+            .guide-list li {
+                background: var(--surface-sub);
+                padding: 12px 14px;
+                border-radius: 10px;
+                font-size: 0.92rem;
+            }
+
+        /* 차트 */
+        .chart-wrapper {
+            position: relative;
+            height: 240px;
+            width: 100%;
+        }
+
+        /* 이력 조회 */
+        .history-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+
+        .history-controls {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .range-group {
+            display: flex;
+            background: var(--surface-sub);
+            padding: 4px;
+            border-radius: 10px;
+            gap: 4px;
+        }
+
+        .range-btn {
+            padding: 6px 12px;
+            font-size: 0.82rem;
+            background: transparent;
+            color: var(--text-muted);
+        }
+
+            .range-btn.active {
+                background: var(--surface);
+                color: var(--text);
+                font-weight: 600;
+            }
+
+        .table-wrapper {
+            overflow-x: auto;
+            margin-top: 20px;
+        }
+
+        .history-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.88rem;
+        }
+
+            .history-table th,
+            .history-table td {
+                padding: 10px 12px;
+                text-align: center;
+                border-bottom: 1px solid var(--border);
+            }
+
+            .history-table th {
+                color: var(--text-muted);
+                font-weight: 600;
+            }
+
+        /* 모달 */
+        .modal {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            z-index: 100;
+        }
+
+            .modal.hidden {
+                display: none;
+            }
+
+        .modal-content {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            width: 100%;
+            max-width: 420px;
+            max-height: 88vh;
+            overflow-y: auto;
+            padding: 20px;
+        }
+
+        .modal-lg {
+            max-width: 540px;
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+
+        .modal-close {
+            background: transparent;
+            color: var(--text-muted);
+            font-size: 1.2rem;
+            padding: 4px 8px;
+        }
+
+        .field-label {
+            display: block;
+            font-size: 0.85rem;
+            margin-bottom: 6px;
+            color: var(--text-muted);
+        }
+
+        .input-field {
+            width: 100%;
+            padding: 10px 12px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            background: var(--surface-sub);
+            color: var(--text);
+            font-size: 0.9rem;
+        }
+
+        .qrcode-box {
+            display: flex;
+            justify-content: center;
+            padding: 18px;
+            margin: 16px 0 10px;
+            background: #ffffff;
+            border-radius: 12px;
+        }
+
+        .qr-url {
+            font-size: 0.78rem;
+            color: var(--text-muted);
+            text-align: center;
+            word-break: break-all;
+            margin-bottom: 14px;
+        }
+
+        /* 설정 내부 */
+        .settings-body {
+            display: flex;
+            flex-direction: column;
+            gap: 22px;
+        }
+
+        .setting-group h4 {
+            font-size: 0.95rem;
+            margin-bottom: 10px;
+        }
+
+        .theme-buttons {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+        }
+
+        .theme-btn {
+            padding: 10px;
+            background: var(--surface-sub);
+            color: var(--text);
+            border: 1px solid var(--border);
+            font-size: 0.85rem;
+        }
+
+            .theme-btn.active {
+                border-color: var(--accent);
+                color: var(--accent);
+                font-weight: 700;
+            }
+
+        .device-add-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr auto;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+
+        .device-list {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+            .device-list li {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                background: var(--surface-sub);
+                padding: 8px 12px;
+                border-radius: 8px;
+                font-size: 0.86rem;
+            }
+
+        .qna-item {
+            background: var(--surface-sub);
+            padding: 10px 14px;
+            border-radius: 10px;
+            margin-bottom: 8px;
+            font-size: 0.88rem;
+        }
+
+            .qna-item summary {
+                cursor: pointer;
+                font-weight: 600;
+            }
+
+            .qna-item p {
+                margin-top: 8px;
+                color: var(--text-muted);
+            }
+
+        .contact-form {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        /* 크리스마스 눈 애니메이션 */
+        #snow-container {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            overflow: hidden;
+            z-index: 50;
+        }
+
+        .snowflake {
+            position: absolute;
+            top: -10px;
+            color: #ffffff;
+            opacity: 0.8;
+            animation: fall linear infinite;
+        }
+
+        @keyframes fall {
+            to {
+                transform: translateY(105vh);
+            }
+        }
+
+        /* 반응형 브레이크포인트 (모바일) */
+        @media (max-width: 640px) {
+            .metrics-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+
+            .status-top {
+                flex-direction: column;
+                text-align: center;
+            }
+
+            .device-add-row {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
 </head>
 <body>
     <!-- 크리스마스 모드 눈 효과 컨테이너 -->
@@ -211,6 +779,348 @@
         </div>
     </div>
 
-    <script src="app.js"></script>
+    <script>
+        // 백엔드 서버가 준비되면 아래 주소만 채워 넣으세요. (비워두면 테스트 데이터로 동작)
+        const API_BASE_URL = "";
+
+        // 상태별 표정, 색상, 행동 가이드 정의
+        const STATUS_CONFIG = {
+        GOOD: {
+        label: "좋음",
+        face: "😊",
+        color: "#10b981",
+        summary: "공기가 매우 쾌적합니다. 실내외 활동에 제약이 없습니다.",
+        guides: ["자연 환기를 권장합니다.", "공기청정기는 절전 모드로 유지하세요."],
+        },
+        NORMAL: {
+        label: "보통",
+        face: "🙂",
+        color: "#3b82f6",
+        summary: "무난한 공기질 상태입니다. 주기적인 환기를 권장합니다.",
+        guides: ["하루 2~3회, 10분 정도 환기하세요.", "호흡기 민감군은 장시간 야외 활동을 주의하세요."],
+        },
+        BAD: {
+        label: "나쁨",
+        face: "😷",
+        color: "#f59e0b",
+        summary: "공기질이 나쁩니다. 실내 공기 정화가 필요합니다.",
+        guides: ["창문을 닫고 자연 환기를 자제하세요.", "공기청정기를 강풍으로 가동하세요.", "외출 시 KF80 이상 마스크를 착용하세요."],
+        },
+        VERY_BAD: {
+        label: "매우 나쁨",
+        face: "🥵",
+        color: "#ef4444",
+        summary: "위험 수준입니다. 외출을 삼가고 실내 공기를 집중 관리하세요.",
+        guides: ["모든 창문을 밀폐하세요.", "공기청정기를 최대 출력으로 가동하세요.", "불필요한 외출을 피하고 KF94 마스크를 착용하세요."],
+        },
+        };
+
+        // 기기 목록 및 현재 선택 상태
+        let devices = [
+        { id: "AIR-001", name: "공학관 314호" },
+        { id: "AIR-002", name: "중앙 로비" },
+        ];
+        let currentDeviceId = new URLSearchParams(window.location.search).get("device") || devices[0].id;
+        let currentRange = "1h";
+        let mainChartInstance = null;
+        let historyChartInstance = null;
+        let latestHistoryData = [];
+
+        // 초기 테스트 데이터
+        let mockCurrentData = {
+        status: "GOOD",
+        pm25: 12,
+        pm10: 24,
+        temp: 22.4,
+        humidity: 46,
+        timestamp: new Date().toISOString(),
+        };
+
+        // 초기화
+        document.addEventListener("DOMContentLoaded", () => {
+        initTheme();
+        initTabs();
+        initModals();
+        initHistoryControls();
+        renderDeviceOptions();
+        updateDeviceHeader();
+        fetchAndRenderCurrent();
+        fetchAndRenderHistory(currentRange);
+
+        // 5초마다 서버 데이터 자동 수신
+        setInterval(fetchAndRenderCurrent, 5000);
+        });
+
+        // 1. 현재 공기질 데이터 수신 및 렌더링
+        async function fetchAndRenderCurrent() {
+        let data = mockCurrentData;
+
+        if (API_BASE_URL) {
+        try {
+        const res = await fetch(`${API_BASE_URL}/api/air-quality/current?device=${currentDeviceId}`);
+        if (res.ok) data = await res.json();
+        } catch (err) {
+        console.error("서버 수신 실패:", err);
+        }
+        } else {
+        data.timestamp = new Date().toISOString();
+        }
+
+        const cfg = STATUS_CONFIG[data.status] || STATUS_CONFIG.NORMAL;
+
+        document.getElementById("status-face").textContent = cfg.face;
+        const badge = document.getElementById("status-badge");
+        badge.textContent = cfg.label;
+        badge.style.backgroundColor = cfg.color;
+
+        document.getElementById("status-summary").textContent = cfg.summary;
+        document.getElementById("last-updated").textContent =
+        `업데이트: ${new Date(data.timestamp).toLocaleTimeString()}`;
+
+        document.getElementById("val-pm25").textContent = `${data.pm25} ㎍/㎥`;
+        document.getElementById("val-pm10").textContent = `${data.pm10} ㎍/㎥`;
+        document.getElementById("val-temp").textContent = `${data.temp} ℃`;
+        document.getElementById("val-humidity").textContent = `${data.humidity} %`;
+
+        const guideList = document.getElementById("guide-list");
+        guideList.innerHTML = cfg.guides.map((g) => `<li>• ${g}</li>`).join("");
+        }
+
+        // 시연용 상태 테스트 버튼 핸들러
+        window.setMockStatus = function (status) {
+        const presets = {
+        GOOD: { pm25: 12, pm10: 24, temp: 22.4, humidity: 46 },
+        NORMAL: { pm25: 28, pm10: 48, temp: 23.1, humidity: 50 },
+        BAD: { pm25: 58, pm10: 88, temp: 24.0, humidity: 54 },
+        VERY_BAD: { pm25: 94, pm10: 142, temp: 25.2, humidity: 60 },
+        };
+        mockCurrentData = { status, ...presets[status], timestamp: new Date().toISOString() };
+        fetchAndRenderCurrent();
+        };
+
+        // 2. 이력 데이터 수신, 그래프 및 테이블 렌더링
+        async function fetchAndRenderHistory(range) {
+        let rows = [];
+
+        if (API_BASE_URL) {
+        try {
+        const res = await fetch(`${API_BASE_URL}/api/air-quality/history?device=${currentDeviceId}&range=${range}`);
+        if (res.ok) rows = await res.json();
+        } catch (err) {
+        console.error("이력 조회 실패:", err);
+        }
+        } else {
+        // 범위별 테스트 이력 데이터 생성
+        const labels =
+        range === "1h" ? ["10분전", "20분전", "30분전", "40분전", "50분전", "현재"]
+        : range === "24h" ? ["00시", "04시", "08시", "12시", "16시", "20시"]
+        : ["월", "화", "수", "목", "금", "토", "일"];
+
+        rows = labels.map((time, idx) => {
+        const pm25 = 15 + ((idx * 13) % 65);
+        const status = pm25 <= 15 ? "GOOD" : pm25 <= 35 ? "NORMAL" : pm25 <= 75 ? "BAD" : "VERY_BAD";
+        return { time, status, pm25, pm10: pm25 + 22, temp: (21 + idx * 0.4).toFixed(1), humidity: 45 + idx * 2 };
+        });
+        }
+
+        latestHistoryData = rows;
+        renderChart("mainChart", rows, "main");
+        renderChart("historyChart", rows, "history");
+        renderHistoryTable(rows);
+        }
+
+        function renderChart(canvasId, rows, type) {
+        const ctx = document.getElementById(canvasId).getContext("2d");
+        if (type === "main" && mainChartInstance) mainChartInstance.destroy();
+        if (type === "history" && historyChartInstance) historyChartInstance.destroy();
+
+        const instance = new Chart(ctx, {
+        type: "line",
+        data: {
+        labels: rows.map((r) => r.time),
+        datasets: [
+        { label: "PM2.5", data: rows.map((r) => r.pm25), borderColor: "#10b981", tension: 0.35, fill: false },
+        { label: "PM10", data: rows.map((r) => r.pm10), borderColor: "#3b82f6", tension: 0.35, fill: false },
+        ],
+        },
+        options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { position: "bottom" } },
+        },
+        });
+
+        if (type === "main") mainChartInstance = instance;
+        else historyChartInstance = instance;
+        }
+
+        function renderHistoryTable(rows) {
+        const tbody = document.getElementById("history-tbody");
+        tbody.innerHTML = rows
+        .map(
+        (r) => `
+        <tr>
+        <td>${r.time}</td>
+        <td>${STATUS_CONFIG[r.status]?.label || r.status}</td>
+        <td>${r.pm25} ㎍/㎥</td>
+        <td>${r.pm10} ㎍/㎥</td>
+        <td>${r.temp} ℃</td>
+        <td>${r.humidity} %</td>
+        </tr>`
+        )
+        .join("");
+        }
+
+        // 3. 탭 및 이력 필터, CSV 다운로드
+        function initTabs() {
+        document.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(`view-${btn.dataset.tab}`).classList.add("active");
+        });
+        });
+        }
+
+        function initHistoryControls() {
+        document.querySelectorAll(".range-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+        document.querySelectorAll(".range-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentRange = btn.dataset.range;
+        fetchAndRenderHistory(currentRange);
+        });
+        });
+
+        document.getElementById("btn-export-csv").addEventListener("click", () => {
+        const header = "시각,상태,PM2.5,PM10,온도,습도\n";
+        const body = latestHistoryData
+        .map((r) => `${r.time},${STATUS_CONFIG[r.status]?.label},${r.pm25},${r.pm10},${r.temp},${r.humidity}`)
+        .join("\n");
+        const blob = new Blob(["\uFEFF" + header + body], { type: "text/csv;charset=utf-8;" });
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = `air-history-${currentDeviceId}-${currentRange}.csv`;
+        link.click();
+        });
+        }
+
+        // 4. QR코드 및 설정 모달
+        function initModals() {
+        const modalQr = document.getElementById("modal-qr");
+        const modalSettings = document.getElementById("modal-settings");
+
+        document.getElementById("btn-qr").addEventListener("click", () => {
+        modalQr.classList.remove("hidden");
+        generateQrCode(document.getElementById("qr-device-select").value);
+        });
+
+        document.getElementById("btn-settings").addEventListener("click", () => {
+        modalSettings.classList.remove("hidden");
+        });
+
+        document.querySelectorAll(".modal-close").forEach((btn) => {
+        btn.addEventListener("click", () => {
+        document.getElementById(btn.dataset.close).classList.add("hidden");
+        });
+        });
+
+        document.getElementById("qr-device-select").addEventListener("change", (e) => {
+        generateQrCode(e.target.value);
+        });
+
+        document.getElementById("btn-apply-device").addEventListener("click", () => {
+        currentDeviceId = document.getElementById("qr-device-select").value;
+        const url = new URL(window.location.href);
+        url.searchParams.set("device", currentDeviceId);
+        window.history.replaceState({}, "", url);
+        updateDeviceHeader();
+        fetchAndRenderCurrent();
+        fetchAndRenderHistory(currentRange);
+        modalQr.classList.add("hidden");
+        });
+
+        document.getElementById("btn-add-device").addEventListener("click", () => {
+        const id = document.getElementById("new-device-id").value.trim();
+        const name = document.getElementById("new-device-name").value.trim();
+        if (!id || !name) return alert("기기 ID와 설치 위치를 모두 입력해 주세요.");
+        devices.push({ id, name });
+        document.getElementById("new-device-id").value = "";
+        document.getElementById("new-device-name").value = "";
+        renderDeviceOptions();
+        });
+
+        document.getElementById("contact-form").addEventListener("submit", (e) => {
+        e.preventDefault();
+        alert("문의가 정상적으로 접수되었습니다.");
+        e.target.reset();
+        });
+        }
+
+        function generateQrCode(deviceId) {
+        const box = document.getElementById("qrcode-box");
+        box.innerHTML = "";
+        const targetUrl = `${window.location.origin}${window.location.pathname}?device=${encodeURIComponent(deviceId)}`;
+        new QRCode(box, { text: targetUrl, width: 160, height: 160 });
+        document.getElementById("qr-url-text").textContent = targetUrl;
+        }
+
+        function renderDeviceOptions() {
+        const select = document.getElementById("qr-device-select");
+        select.innerHTML = devices
+        .map((d) => `<option value="${d.id}" ${d.id === currentDeviceId ? "selected" : ""}>${d.id} (${d.name})</option>`)
+        .join("");
+
+        const list = document.getElementById("device-list");
+        list.innerHTML = devices
+        .map((d) => `<li><span><strong>${d.id}</strong> · ${d.name}</span></li>`)
+        .join("");
+        }
+
+        function updateDeviceHeader() {
+        const found = devices.find((d) => d.id === currentDeviceId);
+        const label = found ? `${found.id} (${found.name})` : currentDeviceId;
+        document.getElementById("current-device-label").textContent = `기기: ${label}`;
+        }
+
+        // 5. 테마 전환 (라이트 / 다크 / 크리스마스)
+        function initTheme() {
+        const saved = localStorage.getItem("airsense-theme") || "light";
+        applyTheme(saved);
+
+        document.querySelectorAll(".theme-btn").forEach((btn) => {
+        btn.addEventListener("click", () => applyTheme(btn.dataset.themeSet));
+        });
+        }
+
+        function applyTheme(theme) {
+        document.documentElement.setAttribute("data-theme", theme);
+        localStorage.setItem("airsense-theme", theme);
+
+        document.querySelectorAll(".theme-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.themeSet === theme);
+        });
+
+        toggleSnow(theme === "christmas");
+        }
+
+        function toggleSnow(enable) {
+        const container = document.getElementById("snow-container");
+        container.innerHTML = "";
+        if (!enable) return;
+
+        for (let i = 0; i < 28; i++) {
+        const flake = document.createElement("span");
+        flake.className = "snowflake";
+        flake.textContent = "❄";
+        flake.style.left = `${Math.random() * 100}vw`;
+        flake.style.fontSize = `${10 + Math.random() * 14}px`;
+        flake.style.animationDuration = `${4 + Math.random() * 6}s`;
+        flake.style.animationDelay = `${Math.random() * 4}s`;
+        container.appendChild(flake);
+        }
+        }
+    </script>
 </body>
 </html>
